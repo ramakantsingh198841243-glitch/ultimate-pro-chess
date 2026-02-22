@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultimate Pro Chess</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.13.4/chess.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard.js/1.0.0/chessboard-1.0.0.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js"></script>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard.js/1.0.0/chessboard-1.0.0.min.css"/>
+
+<style>
+body{
+    text-align:center;
+    font-family:Arial;
+    background:linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+    color:white;
+}
+h1{margin:10px;}
+#board{
+    width:95vw;
+    max-width:500px;
+    margin:auto;
+}
+.controls{
+    margin-top:10px;
+}
+button,select{
+    padding:8px 12px;
+    margin:5px;
+    border:none;
+    border-radius:6px;
+    font-weight:bold;
+}
+#status{
+    margin-top:10px;
+    font-size:18px;
+}
+.timer{
+    font-size:20px;
+    margin:5px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>♟️ Ultimate Pro Chess</h1>
+
+<div class="timer">
+White ⏳ <span id="whiteTime">05:00</span> |
+Black ⏳ <span id="blackTime">05:00</span>
+</div>
+
+<div id="board"></div>
+
+<div class="controls">
+<select id="difficulty">
+<option value="5">Easy</option>
+<option value="10">Medium</option>
+<option value="15">Hard</option>
+</select>
+
+<button onclick="undoMove()">Undo</button>
+<button onclick="restartGame()">Restart</button>
+</div>
+
+<div id="status"></div>
+
+<script>
+var game = new Chess();
+var board;
+var engine = STOCKFISH();
+var whiteTime = 300;
+var blackTime = 300;
+var interval;
+
+function startTimer(){
+    interval = setInterval(function(){
+        if(game.turn()==='w'){
+            whiteTime--;
+            document.getElementById("whiteTime").innerHTML = formatTime(whiteTime);
+        }else{
+            blackTime--;
+            document.getElementById("blackTime").innerHTML = formatTime(blackTime);
+        }
+        if(whiteTime<=0||blackTime<=0){
+            alert("Time Over!");
+            clearInterval(interval);
+        }
+    },1000);
+}
+
+function formatTime(t){
+    let m = Math.floor(t/60);
+    let s = t%60;
+    return (m<10?"0":"")+m+":"+(s<10?"0":"")+s;
+}
+
+function onDragStart(source,piece){
+    if(game.game_over()) return false;
+    if((game.turn()==='w' && piece.search(/^b/)!==-1)||
+       (game.turn()==='b' && piece.search(/^w/)!==-1)){
+        return false;
+    }
+}
+
+function onDrop(source,target){
+    var move = game.move({
+        from:source,
+        to:target,
+        promotion:'q'
+    });
+
+    if(move===null) return 'snapback';
+
+    updateStatus();
+    window.setTimeout(makeAIMove,250);
+}
+
+function makeAIMove(){
+    engine.postMessage("position fen "+game.fen());
+    engine.postMessage("go depth "+document.getElementById("difficulty").value);
+}
+
+engine.onmessage = function(event){
+    if(event.data.startsWith("bestmove")){
+        var move = event.data.split(" ")[1];
+        game.move({from:move.substring(0,2),to:move.substring(2,4),promotion:'q'});
+        board.position(game.fen());
+        updateStatus();
+    }
+};
+
+function updateStatus(){
+    if(game.in_checkmate()){
+        document.getElementById("status").innerHTML="Checkmate!";
+        clearInterval(interval);
+    }else if(game.in_draw()){
+        document.getElementById("status").innerHTML="Draw!";
+    }else{
+        document.getElementById("status").innerHTML=
+        (game.turn()==='w'?"White":"Black")+" to move";
+    }
+}
+
+function undoMove(){
+    game.undo();
+    game.undo();
+    board.position(game.fen());
+}
+
+function restartGame(){
+    game.reset();
+    board.start();
+    whiteTime=300;
+    blackTime=300;
+    document.getElementById("whiteTime").innerHTML="05:00";
+    document.getElementById("blackTime").innerHTML="05:00";
+    updateStatus();
+}
+
+board = Chessboard('board',{
+    draggable:true,
+    position:'start',
+    onDragStart:onDragStart,
+    onDrop:onDrop
+});
+
+startTimer();
+updateStatus();
+</script>
+
+</body>
+</html>
